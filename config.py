@@ -32,21 +32,40 @@ def _load_or_create_dev_secret(secret_file: Path) -> str:
     return generated
 
 
+def _resolve_database_url() -> str:
+    """Resolve and normalize cloud PostgreSQL URLs or fall back to local SQLite."""
+    raw = (
+        os.environ.get("LENDLEDGER_DATABASE_URL")
+        or os.environ.get("DATABASE_URL")
+        or ""
+    ).strip()
+    if not raw:
+        return f"sqlite:///{(INSTANCE_DIR / 'lendledger.db').as_posix()}"
+    if raw.startswith("postgres://"):
+        raw = "postgresql://" + raw[len("postgres://") :]
+    if raw.startswith("postgresql://"):
+        return "postgresql+psycopg://" + raw[len("postgresql://") :]
+    return raw
+
+
 class Config:
     """Base configuration shared across development and production."""
 
     ENV = os.environ.get("LENDLEDGER_ENV", "development").lower()
     IS_PRODUCTION = ENV == "production"
 
-    SECRET_KEY = os.environ.get("LENDLEDGER_SECRET_KEY") or _load_or_create_dev_secret(
-        INSTANCE_DIR / ".secret_key"
+    SECRET_KEY = (
+        os.environ.get("LENDLEDGER_SECRET_KEY")
+        or os.environ.get("SECRET_KEY")
+        or _load_or_create_dev_secret(INSTANCE_DIR / ".secret_key")
     )
 
-    SQLALCHEMY_DATABASE_URI = os.environ.get(
-        "LENDLEDGER_DATABASE_URL",
-        f"sqlite:///{(INSTANCE_DIR / 'lendledger.db').as_posix()}",
-    )
+    SQLALCHEMY_DATABASE_URI = _resolve_database_url()
     SQLALCHEMY_TRACK_MODIFICATIONS = False
+    SQLALCHEMY_ENGINE_OPTIONS = {
+        "pool_pre_ping": True,
+        "pool_recycle": 300,
+    }
 
     # Limit request bodies to 1 MB to protect against large-payload DoS.
     MAX_CONTENT_LENGTH = 1 * 1024 * 1024
