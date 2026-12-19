@@ -19,7 +19,9 @@ db = SQLAlchemy()
 
 @event.listens_for(Engine, "connect")
 def _enable_sqlite_foreign_keys(dbapi_connection, _connection_record) -> None:
-    """Enforce foreign-key constraints on every SQLite connection."""
+    """Enforce foreign-key constraints on SQLite connections only."""
+    if not type(dbapi_connection).__module__.startswith("sqlite3"):
+        return
     cursor = dbapi_connection.cursor()
     cursor.execute("PRAGMA foreign_keys=ON")
     cursor.close()
